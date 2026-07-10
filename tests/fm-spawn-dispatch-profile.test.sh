@@ -42,7 +42,7 @@ esac
 exit 0
 SH
   chmod +x "$fakebin/tmux"
-  fm_fake_exit0 "$fakebin" treehouse
+  fm_fake_exit0 "$fakebin" treehouse claude
   printf '%s\n' "$fakebin"
 }
 
@@ -118,9 +118,9 @@ test_no_profile_keeps_claude_launch_unchanged() {
   assert_meta_profile "$HOME_DIR/state/$id.meta" claude default default
 
   launch=$(cat "$LAUNCH_LOG")
-  expected="CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false claude --dangerously-skip-permissions \"\$(cat '$HOME_DIR/data/$id/brief.md')\""
+  expected="CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '$FAKEBIN_DIR/claude' --dangerously-skip-permissions \"\$(cat '$HOME_DIR/data/$id/brief.md')\""
   [ "$launch" = "$expected" ] || fail "no-profile claude launch changed"$'\n'"expected: $expected"$'\n'"actual:   $launch"
-  pass "no --model/--effort records defaults and keeps the claude launch byte-identical"
+  pass "no --model/--effort records defaults, resolves claude to its fakebin path, and keeps the rest of the launch byte-identical"
 }
 
 test_active_dispatch_profile_requires_explicit_harness_for_ship() {
@@ -219,9 +219,46 @@ test_claude_threads_model_and_effort() {
   expect_code 0 "$status" "claude spawn with profile flags should succeed"
   assert_meta_profile "$HOME_DIR/state/$id.meta" claude sonnet high
   launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "claude --dangerously-skip-permissions --model 'sonnet' --effort 'high'" \
+  assert_contains "$launch" "$FAKEBIN_DIR/claude' --dangerously-skip-permissions --model 'sonnet' --effort 'high'" \
     "claude launch did not thread model and effort flags"
   pass "claude receives --model and --effort profile flags"
+}
+
+test_claude_falls_back_to_fnm_default_alias_when_unresolvable() {
+  local rec id status launch fnm_home fnm_claude
+  id=profile-claude-fnm-z17
+  rec=$(make_spawn_case profile-claude-fnm claude "$id")
+  read_case_record "$rec"
+
+  # Remove the fakebin's claude stub so `command -v claude` fails in
+  # fm-spawn's own environment, forcing resolve_claude_bin() to fall back to
+  # the fnm default-alias path. The launch is run with a minimal PATH (no
+  # inherited entries) so a real claude on the host PATH cannot mask this.
+  rm -f "$FAKEBIN_DIR/claude"
+
+  fnm_home="$CASE_DIR/fnm-home"
+  fnm_claude="$fnm_home/.fnm/aliases/default/bin/claude"
+  mkdir -p "$(dirname "$fnm_claude")"
+  cat > "$fnm_claude" <<'SH'
+#!/usr/bin/env bash
+exit 0
+SH
+  chmod +x "$fnm_claude"
+
+  : > "$LAUNCH_LOG"
+  FM_ROOT_OVERRIDE='' FM_HOME="$HOME_DIR" \
+    FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
+    FM_PROJECTS_OVERRIDE="$HOME_DIR/projects" FM_CONFIG_OVERRIDE="$HOME_DIR/config" \
+    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$WT_DIR" TMUX="fake,1,0" \
+    FM_FAKE_LAUNCH_LOG="$LAUNCH_LOG" GROK_HOME="$HOME_DIR/grok-home" \
+    HOME="$fnm_home" PATH="$FAKEBIN_DIR:/usr/bin:/bin" \
+    "$SPAWN" "$id" "$PROJ_DIR" >/dev/null 2>&1
+  status=$?
+  expect_code 0 "$status" "claude spawn with only the fnm default alias resolvable should succeed"
+  launch=$(cat "$LAUNCH_LOG")
+  assert_contains "$launch" "$fnm_claude' --dangerously-skip-permissions" \
+    "claude launch did not fall back to the fnm default alias path"
+  pass "claude falls back to the fnm default alias when command -v claude fails"
 }
 
 test_codex_threads_model_and_effort() {
@@ -371,6 +408,7 @@ test_active_dispatch_profile_allows_explicit_harness
 test_active_dispatch_profile_allows_positional_harness
 test_active_dispatch_profile_allows_raw_launch_command
 test_claude_threads_model_and_effort
+test_claude_falls_back_to_fnm_default_alias_when_unresolvable
 test_codex_threads_model_and_effort
 test_codex_omits_invalid_max_effort
 test_grok_threads_model_and_reasoning_effort

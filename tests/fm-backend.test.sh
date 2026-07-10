@@ -754,8 +754,17 @@ esac
 exit 0
 SH
   chmod +x "$fb/tmux"
-  fm_fake_exit0 "$fb" treehouse
+  fm_fake_exit0 "$fb" treehouse claude
   printf '%s\n' "$fb"
+}
+
+# strip_claude_launch <log>: drop the literal claude launch-command line. The
+# old (BASE_REF) fm-spawn.sh embeds a bare "claude" in that line while the new
+# one resolves an absolute path (resolve_claude_bin), so this one line is an
+# intentional, known difference the old-vs-new conformance diff must not flag;
+# the resolved-path content itself is asserted separately against log_new.
+strip_claude_launch() {  # <log>
+  grep -v 'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false' "$1"
 }
 
 run_spawn_case() {  # <bin-root> <fakebin> <log> <state> <data> <config> <proj> -- <spawn args...>
@@ -771,7 +780,7 @@ run_spawn_case() {  # <bin-root> <fakebin> <log> <state> <data> <config> <proj> 
 
 test_spawn_conformance_old_vs_new() {
   local old_bin fb proj wt data id log_old log_new out_old out_new
-  local state_old state_new config_old config_new
+  local state_old state_new config_old config_new filtered_old filtered_new fakebin_claude
   old_bin=$(build_old_bin spawn-old)
   proj="$TMP_ROOT/spawn-project"; wt="$TMP_ROOT/spawn-wt"; data="$TMP_ROOT/spawn-data"
   id="spawnconform1"
@@ -795,14 +804,18 @@ test_spawn_conformance_old_vs_new() {
   assert_contains "$out_new" "spawned $id harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-$id worktree=$wt" \
     "spawn output missing the expected summary line"
 
-  diff -u "$log_old" "$log_new" > "$TMP_ROOT/spawn-diff.txt" 2>&1 \
+  filtered_old="$TMP_ROOT/spawn-old.filtered.log"; filtered_new="$TMP_ROOT/spawn-new.filtered.log"
+  strip_claude_launch "$log_old" > "$filtered_old"
+  strip_claude_launch "$log_new" > "$filtered_new"
+  diff -u "$filtered_old" "$filtered_new" > "$TMP_ROOT/spawn-diff.txt" 2>&1 \
     || fail "fm-spawn.sh: tmux command log differs old vs new"$'\n'"$(cat "$TMP_ROOT/spawn-diff.txt")"
 
   # Sanity: the log actually captured the session/window lifecycle so an
   # accidentally-empty log (e.g. a fake tmux path typo) cannot pass silently.
   assert_contains "$(cat "$log_new")" $'\x1f''new-window' "spawn tmux log missing new-window"
   assert_contains "$(cat "$log_new")" $'\x1f''treehouse get' "spawn tmux log missing the treehouse get send"
-  assert_contains "$(cat "$log_new")" $'\x1f''-l'$'\x1f'"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false claude --dangerously-skip-permissions \"\$(cat '$data/$id/brief.md')\"" \
+  fakebin_claude="$fb/claude"
+  assert_contains "$(cat "$log_new")" $'\x1f''-l'$'\x1f'"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '$fakebin_claude' --dangerously-skip-permissions \"\$(cat '$data/$id/brief.md')\"" \
     "spawn tmux log missing the literal launch-command send"
 
   rm -rf "/tmp/fm-$id"
