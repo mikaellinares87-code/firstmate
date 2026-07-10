@@ -435,10 +435,11 @@ shell_quote() {
 # to the fnm default alias, then to the bare command name so behavior never
 # regresses below today's PATH-dependent launch.
 resolve_claude_bin() {
-  local bin
+  local bin fnm_claude
   bin=$(command -v claude 2>/dev/null) || true
-  if [ -z "$bin" ] && [ -x "$HOME/.fnm/aliases/default/bin/claude" ]; then
-    bin="$HOME/.fnm/aliases/default/bin/claude"
+  fnm_claude="${FNM_DIR:-$HOME/.fnm}/aliases/default/bin/claude"
+  if [ -z "$bin" ] && [ -x "$fnm_claude" ]; then
+    bin="$fnm_claude"
   fi
   printf '%s\n' "${bin:-claude}"
 }
