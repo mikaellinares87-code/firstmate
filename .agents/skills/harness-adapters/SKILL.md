@@ -114,6 +114,9 @@ First launch in a fresh worktree, or first ever on a machine, may show a trust o
 After every spawn, peek the pane within about 20 seconds.
 If such a dialog is showing, accept it from an active firstmate session using `FM_HOME=<this-firstmate-home> bin/fm-send.sh <window> --key Enter`, or the choice the dialog requires, unless `FM_HOME` is already set to the active firstmate home; verify the brief started processing.
 
+`bin/fm-spawn.sh` launches claude through an absolute binary path resolved in its own environment (`resolve_claude_bin`: `command -v claude`, then the fnm default alias honoring `FNM_DIR`, then the bare name), not a bare `claude`.
+A primary whose PATH comes from an fnm multishell entry does not reliably pass that entry into the fresh pane subshell, so the embedded absolute path is what keeps a claude spawn from failing with `command not found`.
+
 Claude renders a predicted-next-prompt suggestion as dim/faint text inside an otherwise-empty composer after a turn completes.
 A plain `tmux capture-pane` cannot tell that ghost text apart from typed text.
 Firstmate launches every claude crewmate and secondmate with `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`, scoped to firstmate-launched agents through `bin/fm-spawn.sh`, so it never touches the captain's global config.
