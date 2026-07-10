@@ -76,6 +76,11 @@
 #     __CLAUDE_BIN__ absolute path to the claude binary, resolved in this script's own
 #                  environment (resolve_claude_bin) so the launched pane never depends
 #                  on session-specific PATH entries such as an fnm multishell dir
+#     __CLAUDE_PATHPREFIX__ `PATH=<resolved claude dir>:"$PATH" ` env prefix when
+#                  __CLAUDE_BIN__ resolved to a real path, empty for the bare-name
+#                  fallback; an npm-global claude (the fnm layout) is a
+#                  `#!/usr/bin/env node` script, so the pane must also resolve node,
+#                  which lives in the same bin dir as the resolved claude
 # Per-harness turn-end hooks are installed automatically; some live outside the worktree.
 # grok uses a firstmate-owned global hook under ${GROK_HOME:-$HOME/.grok}/hooks
 # plus a gitignored .fm-grok-turnend worktree pointer and a state token.
@@ -319,7 +324,7 @@ launch_template() {
     # does NOT suppress the interactive ghost text (verified empirically), so the env
     # var is the correct control. The dim-aware composer reader in fm-tmux-lib.sh is
     # the defense-in-depth backstop for any pane this flag cannot reach.
-    claude) printf '%s' 'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false __CLAUDE_BIN__ --dangerously-skip-permissions __MODELFLAG____EFFORTFLAG__"$(cat __BRIEF__)"' ;;
+    claude) printf '%s' '__CLAUDE_PATHPREFIX__CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false __CLAUDE_BIN__ --dangerously-skip-permissions __MODELFLAG____EFFORTFLAG__"$(cat __BRIEF__)"' ;;
     codex)
       if [ "$kind" = secondmate ]; then
         printf '%s' 'codex __MODELFLAG____EFFORTFLAG__--dangerously-bypass-approvals-and-sandbox "$(cat __BRIEF__)"'
@@ -1034,7 +1039,18 @@ sq_turnend=$(shell_quote "$TURNEND")
 sq_piext=$(shell_quote "$STATE/$ID.pi-ext.ts")
 sq_piturnend=$(shell_quote "$PROJ_ABS/.pi/extensions/fm-primary-turnend-guard.ts")
 sq_piwatch=$(shell_quote "$PROJ_ABS/.pi/extensions/fm-primary-pi-watch.ts")
-sq_claude_bin=$(shell_quote "$(resolve_claude_bin)")
+# An npm-global claude (the fnm layout) is a `#!/usr/bin/env node` script, so
+# embedding the absolute claude path alone still leaves the shebang's node
+# lookup on the pane's PATH; node lives beside the resolved claude, so
+# prepending that dir covers both lookups. The bare-name fallback has no
+# resolved dir to prepend.
+claude_bin=$(resolve_claude_bin)
+sq_claude_bin=$(shell_quote "$claude_bin")
+claude_pathprefix=''
+if [ "$claude_bin" != claude ]; then
+  # shellcheck disable=SC2016  # $PATH is deliberately literal: it expands in the crewmate pane, not here
+  claude_pathprefix="PATH=$(shell_quote "$(dirname "$claude_bin")")"':"$PATH" '
+fi
 MODELFLAG=$(model_flag_for_harness "$HARNESS" "$MODEL")
 EFFORTFLAG=$(effort_flag_for_harness "$HARNESS" "$EFFORT")
 LAUNCH=${LAUNCH//__MODELFLAG__/$MODELFLAG}
@@ -1044,6 +1060,7 @@ LAUNCH=${LAUNCH//__TURNEND__/$sq_turnend}
 LAUNCH=${LAUNCH//__PIEXT__/$sq_piext}
 LAUNCH=${LAUNCH//__PITURNEND__/$sq_piturnend}
 LAUNCH=${LAUNCH//__PIWATCH__/$sq_piwatch}
+LAUNCH=${LAUNCH//__CLAUDE_PATHPREFIX__/$claude_pathprefix}
 LAUNCH=${LAUNCH//__CLAUDE_BIN__/$sq_claude_bin}
 if [ "$KIND" = secondmate ]; then
   sq_home=$(shell_quote "$PROJ_ABS")

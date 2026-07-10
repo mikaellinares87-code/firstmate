@@ -116,6 +116,7 @@ If such a dialog is showing, accept it from an active firstmate session using `F
 
 `bin/fm-spawn.sh` launches claude through an absolute binary path resolved in its own environment (`resolve_claude_bin`: `command -v claude`, then the fnm default alias honoring `FNM_DIR`, then the bare name), not a bare `claude`.
 A primary whose PATH comes from an fnm multishell entry does not reliably pass that entry into the fresh pane subshell, so the embedded absolute path is what keeps a claude spawn from failing with `command not found`.
+When a real path resolves, the launch also prepends its directory to the pane's PATH (`PATH=<dir>:"$PATH"`), because an npm-global claude is a `#!/usr/bin/env node` script whose shebang must resolve `node` from that same directory; the bare-name fallback adds no prefix.
 
 Claude renders a predicted-next-prompt suggestion as dim/faint text inside an otherwise-empty composer after a turn completes.
 A plain `tmux capture-pane` cannot tell that ghost text apart from typed text.

@@ -118,9 +118,9 @@ test_no_profile_keeps_claude_launch_unchanged() {
   assert_meta_profile "$HOME_DIR/state/$id.meta" claude default default
 
   launch=$(cat "$LAUNCH_LOG")
-  expected="CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '$FAKEBIN_DIR/claude' --dangerously-skip-permissions \"\$(cat '$HOME_DIR/data/$id/brief.md')\""
+  expected="PATH='$FAKEBIN_DIR':\"\$PATH\" CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '$FAKEBIN_DIR/claude' --dangerously-skip-permissions \"\$(cat '$HOME_DIR/data/$id/brief.md')\""
   [ "$launch" = "$expected" ] || fail "no-profile claude launch changed"$'\n'"expected: $expected"$'\n'"actual:   $launch"
-  pass "no --model/--effort records defaults, resolves claude to its fakebin path, and keeps the rest of the launch byte-identical"
+  pass "no --model/--effort records defaults, resolves claude to its fakebin path with a PATH prepend, and keeps the rest of the launch byte-identical"
 }
 
 test_active_dispatch_profile_requires_explicit_harness_for_ship() {
@@ -219,7 +219,7 @@ test_claude_threads_model_and_effort() {
   expect_code 0 "$status" "claude spawn with profile flags should succeed"
   assert_meta_profile "$HOME_DIR/state/$id.meta" claude sonnet high
   launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "$FAKEBIN_DIR/claude' --dangerously-skip-permissions --model 'sonnet' --effort 'high'" \
+  assert_contains "$launch" "PATH='$FAKEBIN_DIR':\"\$PATH\" CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '$FAKEBIN_DIR/claude' --dangerously-skip-permissions --model 'sonnet' --effort 'high'" \
     "claude launch did not thread model and effort flags"
   pass "claude receives --model and --effort profile flags"
 }
@@ -256,8 +256,8 @@ SH
   status=$?
   expect_code 0 "$status" "claude spawn with only the fnm default alias resolvable should succeed"
   launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "$fnm_claude' --dangerously-skip-permissions" \
-    "claude launch did not fall back to the fnm default alias path"
+  assert_contains "$launch" "PATH='$(dirname "$fnm_claude")':\"\$PATH\" CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '$fnm_claude' --dangerously-skip-permissions" \
+    "claude launch did not fall back to the fnm default alias path with a PATH prepend"
   pass "claude falls back to the fnm default alias when command -v claude fails"
 }
 
@@ -296,8 +296,8 @@ SH
   status=$?
   expect_code 0 "$status" "claude spawn with only the FNM_DIR default alias resolvable should succeed"
   launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "$fnm_claude' --dangerously-skip-permissions" \
-    "claude launch did not resolve via FNM_DIR"
+  assert_contains "$launch" "PATH='$(dirname "$fnm_claude")':\"\$PATH\" CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false '$fnm_claude' --dangerously-skip-permissions" \
+    "claude launch did not resolve via FNM_DIR with a PATH prepend"
   pass "claude fnm fallback honors FNM_DIR over the HOME default"
 }
 
